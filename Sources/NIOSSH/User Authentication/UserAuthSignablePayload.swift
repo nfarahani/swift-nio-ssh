@@ -31,6 +31,8 @@ import NIOCore
 /// This object produces that data and can then be signed or verified.
 internal struct UserAuthSignablePayload {
     private(set) var bytes: ByteBuffer
+    let publicKey: NIOSSHPublicKey
+    let serviceName: String
 
     init(sessionIdentifier: ByteBuffer, userName: String, serviceName: String, publicKey: NIOSSHPublicKey) {
         // We use the session identifier as the base buffer and just append to it. We ask for 1kB because it's likely
@@ -51,5 +53,7 @@ internal struct UserAuthSignablePayload {
         }
 
         self.bytes = newBuffer
+        self.publicKey = publicKey
+        self.serviceName = serviceName
     }
 }

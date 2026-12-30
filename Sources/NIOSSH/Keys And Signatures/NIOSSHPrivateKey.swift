@@ -14,6 +14,9 @@
 
 @preconcurrency import Crypto
 import NIOCore
+#if os(macOS)
+import Security
+#endif
 
 #if canImport(FoundationEssentials)
 import FoundationEssentials
@@ -58,6 +61,16 @@ public struct NIOSSHPrivateKey: Sendable {
     }
     #endif
 
+    #if os(macOS)
+    /// An opaque, hardware-backed P-256 key for client user authentication only.
+    /// The caller must supply the independently selected enrolled public key.
+    public init(secureEnclaveUserAuthP256Key key: SecKey, expectedPublicKey: NIOSSHPublicKey) throws {
+        self.backingKey = .secureEnclaveUserAuthP256(
+            try SecKeyUserAuthP256(key: key, expectedPublicKey: expectedPublicKey)
+        )
+    }
+    #endif
+
     // The algorithms that apply to this host key.
     internal var hostKeyAlgorithms: [Substring] {
         switch self.backingKey {
@@ -73,6 +86,10 @@ public struct NIOSSHPrivateKey: Sendable {
         case .secureEnclaveP256:
             return ["ecdsa-sha2-nistp256"]
         #endif
+        #if os(macOS)
+        case .secureEnclaveUserAuthP256:
+            return []
+        #endif
         }
     }
 }
@@ -87,6 +104,9 @@ extension NIOSSHPrivateKey {
 
         #if canImport(Darwin)
         case secureEnclaveP256(SecureEnclave.P256.Signing.PrivateKey)
+        #endif
+        #if os(macOS)
+        case secureEnclaveUserAuthP256(SecKeyUserAuthP256)
         #endif
     }
 }
@@ -122,6 +142,10 @@ extension NIOSSHPrivateKey {
             }
             return NIOSSHSignature(backingSignature: .ecdsaP256(signature))
         #endif
+        #if os(macOS)
+        case .secureEnclaveUserAuthP256:
+            throw SecKeyUserAuthError.hostKeyUseForbidden
+        #endif
         }
     }
 
@@ -144,6 +168,10 @@ extension NIOSSHPrivateKey {
             let signature = try key.signature(for: payload.bytes.readableBytesView)
             return NIOSSHSignature(backingSignature: .ecdsaP256(signature))
         #endif
+        #if os(macOS)
+        case .secureEnclaveUserAuthP256(let key):
+            return try key.sign(payload)
+        #endif
         }
     }
 }
@@ -163,6 +191,10 @@ extension NIOSSHPrivateKey {
         #if canImport(Darwin)
         case .secureEnclaveP256(let privateKey):
             return NIOSSHPublicKey(backingKey: .ecdsaP256(privateKey.publicKey))
+        #endif
+        #if os(macOS)
+        case .secureEnclaveUserAuthP256(let privateKey):
+            return privateKey.publicKey
         #endif
         }
     }
